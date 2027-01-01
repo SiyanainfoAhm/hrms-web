@@ -6,7 +6,8 @@ import { supabase } from "@/lib/supabaseClient";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { leaveUnitsInWindow } from "@/lib/leavePolicy";
 import {
-  attendancePayCreditFromGrossHours as attendanceCreditFromHours,
+  attendancePayCreditFromGrossHours,
+  payrollGrossHoursFromAttendance,
   breakdownToPayDayCalc,
   computePayableDays,
   type PayableDaysBreakdown,
@@ -325,16 +326,6 @@ function optionalEarningsFromClientGovernmentMonthly(gm: unknown): GovernmentOpt
   };
 }
 
-/** Full attendance day when gross hours (punch-in → punch-out) are at least this. */
-const MIN_GROSS_HOURS_FULL_ATTENDANCE_DAY = 9;
-/** Half attendance day when gross hours are above this (exclusive) and below full-day threshold. */
-const MIN_GROSS_HOURS_HALF_ATTENDANCE_DAY = 4;
-
-/** Weekday attendance pay credit from gross hours: 1 (≥9h), 0.5 (>4h and <9h), 0 (≤4h). */
-function attendancePayCreditFromGrossHours(grossHours: number): number {
-  return attendanceCreditFromHours(grossHours);
-}
-
 // Removed minimum-qualifying-days gating. Pay days must reflect attendance/leave directly.
 
 function isManagerial(role: string): boolean {
@@ -635,18 +626,9 @@ async function computeAttendanceDrivenPayDays(args: {
     // attendance must combine on the same working day.
     if (!isWeekdayUtc(workDate)) continue;
 
-    let durationMinutes: number | null = null;
-    const inAt = row.check_in_at ? new Date(String(row.check_in_at)) : null;
-    const outAt = row.check_out_at ? new Date(String(row.check_out_at)) : null;
-    if (inAt && outAt && !Number.isNaN(inAt.getTime()) && !Number.isNaN(outAt.getTime())) {
-      durationMinutes = Math.max(0, Math.round((outAt.getTime() - inAt.getTime()) / 60000));
-    } else if (row.total_hours != null) {
-      const th = Number(row.total_hours) || 0;
-      durationMinutes = Math.max(0, Math.round(th * 60));
-    }
-    if (durationMinutes == null) continue;
+    const grossHours = payrollGrossHoursFromAttendance(row);
+    if (grossHours == null) continue;
 
-    const grossHours = durationMinutes / 60;
     const attList = attendanceByUser.get(uid) || [];
     attList.push({ work_date: workDate, grossHours });
     attendanceByUser.set(uid, attList);

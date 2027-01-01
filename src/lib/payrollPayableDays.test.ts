@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   applicableHolidaysForEmployee,
+  attendancePayCreditFromGrossHours,
   computePayableDays,
   isoAfter,
   payableDaysDiffer,
   payrollPeriodBounds,
+  payrollGrossHoursFromAttendance,
   type PayrollAttendanceInput,
   type PayrollHolidayInput,
   type PayrollLeaveInput,
@@ -13,6 +15,77 @@ import {
 
 const DIV_A = "div-a";
 const DIV_B = "div-b";
+
+describe("gross-hour attendance credits", () => {
+  it("pays a full day from exactly nine hours and a half day for every positive shorter span", () => {
+    for (const hours of [9, 9.01, 10]) assert.equal(attendancePayCreditFromGrossHours(hours), 1);
+    for (const hours of [1 / 3600, 1, 3.5, 4, 4.01, 8.9999]) {
+      assert.equal(attendancePayCreditFromGrossHours(hours), 0.5);
+    }
+    for (const hours of [0, -1, NaN, Infinity]) assert.equal(attendancePayCreditFromGrossHours(hours), 0);
+  });
+
+  it("uses exact completed punches before stored rounded hours", () => {
+    const row = { check_in_at: "2026-08-03T09:00:00Z", check_out_at: "2026-08-03T17:59:59Z", total_hours: 9 };
+    const hours = payrollGrossHoursFromAttendance(row)!;
+    assert.ok(hours < 9);
+    assert.equal(attendancePayCreditFromGrossHours(hours), 0.5);
+    assert.equal(payrollGrossHoursFromAttendance({ ...row, check_out_at: "2026-08-03T18:00:00Z" }), 9);
+    assert.equal(payrollGrossHoursFromAttendance({ ...row, check_out_at: null }), null);
+    assert.equal(payrollGrossHoursFromAttendance({ total_hours: 3 }), 3);
+    assert.equal(payrollGrossHoursFromAttendance({ total_hours: "invalid" }), null);
+    assert.equal(payrollGrossHoursFromAttendance({}), null);
+  });
+
+  it("shows short days, absence, weekends, holidays and leave without double counting", () => {
+    const result = computePayableDays({
+      year: 2026, month: 8, runDay: 9,
+      holidays: [{ holiday_date: "2026-08-04", name: "Company holiday" }],
+      attendance: [
+        { work_date: "2026-08-03", grossHours: 3 },
+        { work_date: "2026-08-03", grossHours: 2 },
+        { work_date: "2026-08-04", grossHours: 1 },
+        { work_date: "2026-08-05", grossHours: 4 },
+        { work_date: "2026-08-06", grossHours: 9 },
+      ],
+      leaves: [{ start_date: "2026-08-05", end_date: "2026-08-05", total_days: 0.5,
+        paid_days: 0.5, unpaid_days: 0, status: "approved", is_paid_type: true }],
+    });
+    assert.equal(result.payableDays, 7.5);
+    assert.equal(result.absentDays, 1.5);
+    assert.equal(result.weekendDays, 4);
+    assert.equal(result.holidayDays, 1);
+    assert.equal(result.days?.length, 9);
+    const short = result.days!.find((day) => day.date === "2026-08-03")!;
+    assert.equal(short.grossHours, 3);
+    assert.equal(short.attendanceCredit, 0.5);
+    assert.equal(short.absentDays, 0.5);
+    assert.equal(short.payableDays, 0.5);
+    const leave = result.days!.find((day) => day.date === "2026-08-05")!;
+    assert.equal(leave.attendanceCredit, 0.5);
+    assert.equal(leave.paidLeaveDays, 0.5);
+    assert.equal(leave.payableDays, 1);
+    assert.equal(result.days!.find((day) => day.date === "2026-08-04")!.kind, "holiday");
+    assert.equal(result.days!.find((day) => day.date === "2026-08-07")!.payableDays, 0);
+    assert.equal(result.days!.reduce((total, day) => total + day.payableDays, 0), result.payableDays);
+    assert.equal(result.weekendDays + result.holidayDays + result.presentDays + result.paidLeaveDays, result.payableDays);
+  });
+
+  it("keeps full approved paid/unpaid leave and office leave authoritative over short attendance", () => {
+    for (const [code, isPaid, expected] of [["CL", true, 1], ["UNPAID", false, 0], ["OL", true, 1]] as const) {
+      const result = computePayableDays({ year: 2026, month: 8, runDay: 3,
+        dateOfJoiningYmd: "2026-08-03", holidays: [],
+        attendance: [{ work_date: "2026-08-03", grossHours: 2 }],
+        leaves: [{ start_date: "2026-08-03", end_date: "2026-08-03", total_days: 1,
+          paid_days: isPaid ? 1 : 0, unpaid_days: isPaid ? 0 : 1,
+          status: "approved", is_paid_type: isPaid, leave_type_code: code }],
+      });
+      assert.equal(result.payableDays, expected);
+      assert.equal(result.days![0].payableDays, expected);
+      assert.equal(result.presentDays + result.paidLeaveDays, expected);
+    }
+  });
+});
 
 function ymdHours(dates: string[], hours = 9): PayrollAttendanceInput[] {
   return dates.map((work_date) => ({ work_date, grossHours: hours }));

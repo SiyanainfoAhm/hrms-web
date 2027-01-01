@@ -20,7 +20,6 @@ export const PAYROLL_WEEKEND_RULE =
   "Saturday and Sunday (UTC date). Existing company rule; not per-division.";
 
 export const MIN_GROSS_HOURS_FULL_ATTENDANCE_DAY = 9;
-export const MIN_GROSS_HOURS_HALF_ATTENDANCE_DAY = 4;
 
 export const OFFICE_LEAVE_CODE = "OL";
 
@@ -60,6 +59,18 @@ export type ApplicableHoliday = {
   divisionId: string | null;
 };
 
+export type PayableDayDetail = {
+  date: string;
+  kind: "weekend" | "holiday" | "office_leave" | "working_day";
+  /** Gross punch-in to punch-out span, before break/idle deductions. */
+  grossHours: number | null;
+  attendanceCredit: number;
+  paidLeaveDays: number;
+  unpaidLeaveDays: number;
+  absentDays: number;
+  payableDays: number;
+};
+
 export type PayableDaysBreakdown = {
   periodStart: string;
   periodEnd: string;
@@ -73,6 +84,8 @@ export type PayableDaysBreakdown = {
   absentDays: number;
   payableDays: number;
   holidays: ApplicableHoliday[];
+  /** Optional for compatibility with previously saved payroll snapshots. */
+  days?: PayableDayDetail[];
   /** True when current division_id is used for every date (no transfer history). */
   divisionAssignmentIsCurrentOnly: true;
 };
@@ -111,11 +124,29 @@ export function payrollPeriodBounds(
   return { periodStart, periodEnd, daysInMonth, runDay: day };
 }
 
+/** Prefer completed punches; do not round a short day up to the full-day threshold. */
+export function payrollGrossHoursFromAttendance(row: {
+  check_in_at?: string | null;
+  check_out_at?: string | null;
+  total_hours?: number | string | null;
+}): number | null {
+  const inMs = row.check_in_at ? Date.parse(row.check_in_at) : NaN;
+  const outMs = row.check_out_at ? Date.parse(row.check_out_at) : NaN;
+  if (Number.isFinite(inMs) && Number.isFinite(outMs)) {
+    return Math.max(0, (outMs - inMs) / 3_600_000);
+  }
+  // An open punch has not yet established a completed day's gross hours.
+  if (Number.isFinite(inMs) && !row.check_out_at) return null;
+  if (row.total_hours == null) return null;
+  const hours = Number(row.total_hours);
+  return Number.isFinite(hours) ? Math.max(0, hours) : null;
+}
+
+/** Completed working-day attendance: >=9h is full, any positive span below 9h is half. */
 export function attendancePayCreditFromGrossHours(grossHours: number): number {
   if (!Number.isFinite(grossHours) || grossHours <= 0) return 0;
   if (grossHours >= MIN_GROSS_HOURS_FULL_ATTENDANCE_DAY) return 1;
-  if (grossHours > MIN_GROSS_HOURS_HALF_ATTENDANCE_DAY) return 0.5;
-  return 0;
+  return 0.5;
 }
 
 function roundToHalfDay(n: number): number {
@@ -300,6 +331,7 @@ function emptyBreakdown(periodStart: string, periodEnd: string): PayableDaysBrea
     absentDays: 0,
     payableDays: 0,
     holidays: [],
+    days: [],
     divisionAssignmentIsCurrentOnly: true,
   };
 }
@@ -322,6 +354,7 @@ export function computePayableDays(args: ComputePayableDaysArgs): PayableDaysBre
       absentDays: 0,
       payableDays: daysInMonth,
       holidays: [],
+      days: [],
       divisionAssignmentIsCurrentOnly: true,
     };
   }
@@ -368,12 +401,31 @@ export function computePayableDays(args: ComputePayableDaysArgs): PayableDaysBre
   }
 
   const attendanceCredit = new Map<string, number>();
+  const grossHoursByDay = new Map<string, number>();
   for (const row of args.attendance ?? []) {
     const ymd = String(row.work_date).slice(0, 10);
     if (!isYmd(ymd) || ymd < window.start || ymd > window.end) continue;
     if (!isWorkingDayYmd(ymd, holidayDates)) continue;
-    const credit = attendancePayCreditFromGrossHours(Number(row.grossHours) || 0);
+    const grossHours = Number(row.grossHours);
+    const validHours = Number.isFinite(grossHours) && grossHours > 0 ? grossHours : 0;
+    grossHoursByDay.set(ymd, Math.max(grossHoursByDay.get(ymd) || 0, validHours));
+    const credit = attendancePayCreditFromGrossHours(validHours);
     attendanceCredit.set(ymd, Math.max(attendanceCredit.get(ymd) || 0, credit));
+  }
+
+  const detailsByDate = new Map<string, PayableDayDetail>();
+  for (const date of dates) {
+    if (!isWeekendYmd(date) && !holidayDates.has(date)) continue;
+    detailsByDate.set(date, {
+      date,
+      kind: isWeekendYmd(date) ? "weekend" : "holiday",
+      grossHours: null,
+      attendanceCredit: 0,
+      paidLeaveDays: 0,
+      unpaidLeaveDays: 0,
+      absentDays: 0,
+      payableDays: 1,
+    });
   }
 
   let presentDays = 0;
@@ -385,13 +437,23 @@ export function computePayableDays(args: ComputePayableDaysArgs): PayableDaysBre
     const leave = leaveByDay.get(ymd) || { paid: 0, unpaid: 0 };
     const paid = Math.min(1, leave.paid);
     const unpaid = Math.min(1 - paid, leave.unpaid);
-    const present = Math.min(1, presentRaw);
+    const present = Math.min(1 - paid - unpaid, presentRaw);
     const covered = Math.min(1, present + paid + unpaid);
     const absent = Math.max(0, 1 - covered);
     presentDays += present;
     paidLeaveDays += paid;
     unpaidLeaveDays += unpaid;
     absentDays += absent;
+    detailsByDate.set(ymd, {
+      date: ymd,
+      kind: officeLeaveDates.has(ymd) ? "office_leave" : "working_day",
+      grossHours: grossHoursByDay.get(ymd) ?? null,
+      attendanceCredit: attendanceCredit.get(ymd) || 0,
+      paidLeaveDays: paid,
+      unpaidLeaveDays: unpaid,
+      absentDays: absent,
+      payableDays: 1 - unpaid - absent,
+    });
   }
 
   const calendarDays = dates.length;
@@ -414,6 +476,7 @@ export function computePayableDays(args: ComputePayableDaysArgs): PayableDaysBre
     absentDays: roundToHalfDay(absentDays),
     payableDays,
     holidays,
+    days: dates.map((date) => detailsByDate.get(date)!),
     divisionAssignmentIsCurrentOnly: true,
   };
 }

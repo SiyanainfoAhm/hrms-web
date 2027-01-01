@@ -34,6 +34,8 @@ import {
   PayrollRunExportPrint,
   type PayrollRunExportRow,
 } from "@/components/payroll/PayrollRunExportPrint";
+import { PayableDaysBreakdownPanel } from "@/components/payroll/PayableDaysBreakdownPanel";
+import type { PayableDaysBreakdown } from "@/lib/payrollPayableDays";
 import { GovernmentPayslipPrint } from "@/components/payslip/GovernmentPayslipPrint";
 import { downloadPdfFromElement, formatCompanyForPayrollExport } from "@/lib/payrollRunPdfExport";
 import type { GovernmentMonthlySlip } from "@/lib/governmentPayslipLayout";
@@ -835,18 +837,7 @@ function PayrollPageContent() {
       sourceChangedAt?: string | null;
       sourceChangeSummary?: string | null;
       generatedAt?: string | null;
-      payableDaysBreakdown?: {
-        calendarDays?: number;
-        workingDays?: number;
-        weekendDays?: number;
-        holidayDays?: number;
-        presentDays?: number;
-        paidLeaveDays?: number;
-        unpaidLeaveDays?: number;
-        absentDays?: number;
-        payableDays?: number;
-        holidays?: { date: string; name: string; source: string }[];
-      } | null;
+      payableDaysBreakdown?: Partial<PayableDaysBreakdown> | null;
       liveCalculation?: {
         payDays?: number;
         unpaidLeaveDays?: number;
@@ -900,18 +891,7 @@ function PayrollPageContent() {
       recalculationRequired?: boolean;
       recalculationReason?: string | null;
       sourceChangedAt?: string | null;
-      payableDaysBreakdown?: {
-        calendarDays?: number;
-        workingDays?: number;
-        weekendDays?: number;
-        holidayDays?: number;
-        presentDays?: number;
-        paidLeaveDays?: number;
-        unpaidLeaveDays?: number;
-        absentDays?: number;
-        payableDays?: number;
-        holidays?: { date: string; name: string; source: string }[];
-      } | null;
+      payableDaysBreakdown?: Partial<PayableDaysBreakdown> | null;
       liveCalculation?: {
         payDays?: number;
         unpaidLeaveDays?: number;
@@ -4382,13 +4362,11 @@ function PayrollPageContent() {
                                       </p>
                                     ) : null}
                                     {bd ? (
-                                      <p>
-                                        Calendar {bd.calendarDays} · Working {bd.workingDays} · Present {bd.presentDays} · Paid leave{" "}
-                                        {bd.paidLeaveDays} · Unpaid/LOP {bd.unpaidLeaveDays} · Absent {bd.absentDays} · Payable{" "}
-                                        {bd.payableDays}
-                                        {typeof bd.weekendDays === "number" ? ` · Weekends ${bd.weekendDays}` : ""}
-                                        {typeof bd.holidayDays === "number" ? ` · Holidays ${bd.holidayDays}` : ""}
-                                      </p>
+                                      <PayableDaysBreakdownPanel
+                                        breakdown={bd}
+                                        fullMonthOverride={r.payrollFullMonthOverride}
+                                        live={!!r.liveCalculation}
+                                      />
                                     ) : (
                                       <p>Breakdown will be stored on the next generate or recalculation.</p>
                                     )}
