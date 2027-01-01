@@ -509,6 +509,8 @@ export function DashboardContent() {
   }
 
   const displayName = name || "Employee";
+  const availableLeaveBalances = leaveBalances.filter((balance) => balance.remaining !== 0);
+  const zeroLeaveBalances = leaveBalances.filter((balance) => balance.remaining === 0);
   const greeting = getGreeting();
   const resolvedAvatarUrl = resolveEmployeeAvatar({
     userId: id,
@@ -616,7 +618,7 @@ export function DashboardContent() {
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             {/* Left: Profile + Leave summary */}
-            <div className="lg:col-span-1">
+            <div className="space-y-4 lg:col-span-1">
               <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
                 <div className="mb-5 flex items-center gap-4 overflow-visible">
                   <ProfileAvatarEditor
@@ -696,8 +698,8 @@ export function DashboardContent() {
                         </div>
                       ))}
                     </div>
-                  ) : leaveBalances.length > 0 ? (
-                    leaveBalances.map((b) => (
+                  ) : availableLeaveBalances.length > 0 ? (
+                    availableLeaveBalances.map((b) => (
                       <div
                         key={b.leaveTypeName}
                         className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50/50 px-4 py-3"
@@ -736,7 +738,7 @@ export function DashboardContent() {
                     ))
                   ) : (
                     <div className="rounded-lg border border-slate-100 bg-slate-50/50 px-4 py-3 text-sm text-slate-500">
-                      No leave policies configured.
+                      {leaveBalances.length > 0 ? "No leave balance currently available." : "No leave policies configured."}
                     </div>
                   )}
                 </div>
@@ -748,6 +750,25 @@ export function DashboardContent() {
                   Go to Leave module
                 </Link>
               </div>
+
+              {!loading && zeroLeaveBalances.length > 0 && (
+                <section aria-labelledby="zero-leave-balances-heading" className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+                  <h2 id="zero-leave-balances-heading" className="mb-4 text-base font-semibold text-slate-700">
+                    No balance remaining
+                  </h2>
+                  <div className="space-y-3">
+                    {zeroLeaveBalances.map((balance) => (
+                      <div key={balance.leaveTypeName} className="flex items-center justify-between gap-3 rounded-lg border border-slate-100 bg-slate-50/50 px-4 py-3">
+                        <p className="text-sm font-medium text-slate-600">{balance.leaveTypeName}</p>
+                        <div className="shrink-0 text-right">
+                          <p className="text-xl font-bold text-slate-600">0</p>
+                          <p className="text-xs font-medium text-slate-500">Available</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
             </div>
 
             {/* Right: Attendance + My Pay + holidays */}
