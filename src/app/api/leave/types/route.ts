@@ -3,6 +3,8 @@ import { cookies } from "next/headers";
 import { COOKIE_NAME } from "@/lib/auth";
 import { getValidatedSession } from "@/lib/authValidate";
 import { supabase } from "@/lib/supabaseClient";
+import { selectPolicyForDate } from "@/lib/leavePolicyEffective";
+import { istTodayYmd } from "@/lib/istCalendar";
 
 function isManagerial(role: string): boolean {
   return role === "super_admin" || role === "admin" || role === "hr";
@@ -228,7 +230,20 @@ export async function GET() {
     }
   }
 
-  return NextResponse.json({ types: data ?? [] });
+  const today = istTodayYmd();
+  const types = isManagerial(session.role)
+    ? data ?? []
+    : (data ?? [])
+        .filter((t: any) =>
+          selectPolicyForDate(t.HRMS_leave_policies ?? [], t.id, today)?.show_to_employee !== false,
+        )
+        .map((t: any) => ({
+          ...t,
+          HRMS_leave_policies: (t.HRMS_leave_policies ?? []).filter(
+            (p: any) => p.show_to_employee !== false,
+          ),
+        }));
+  return NextResponse.json({ types });
 }
 
 export async function DELETE(request: NextRequest) {

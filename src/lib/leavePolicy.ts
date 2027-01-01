@@ -22,6 +22,8 @@ export type LeavePolicy = {
   effective_to?: string | null;
   /** When false, new requests are blocked while this version applies. */
   request_enabled?: boolean;
+  /** When false, hide this type from employee leave balances and request options. */
+  show_to_employee?: boolean;
 };
 
 export type ApprovedLeave = {

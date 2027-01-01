@@ -42,6 +42,8 @@ export async function GET(request: NextRequest) {
 
   const today = istTodayYmd();
   const rows = data ?? [];
+  const visibleToCaller = (p: (typeof rows)[number]) =>
+    isManagerial(session.role) || p.show_to_employee !== false;
 
   // Default: return current versions only (one per type). history=1 returns all versions.
   if (!history && !leaveTypeId) {
@@ -56,10 +58,10 @@ export async function GET(request: NextRequest) {
         byType.set((p as any).leave_type_id, p);
       }
     }
-    return NextResponse.json({ policies: [...byType.values()] });
+    return NextResponse.json({ policies: [...byType.values()].filter(visibleToCaller) });
   }
 
-  return NextResponse.json({ policies: rows });
+  return NextResponse.json({ policies: rows.filter(visibleToCaller) });
 }
 
 /**
@@ -91,6 +93,10 @@ export async function PUT(request: NextRequest) {
       ? null
       : Number(body.carryoverLimit);
   const requestEnabled = body?.requestEnabled === undefined ? true : Boolean(body.requestEnabled);
+  if (body?.showToEmployee !== undefined && typeof body.showToEmployee !== "boolean") {
+    return NextResponse.json({ error: "showToEmployee must be a boolean" }, { status: 400 });
+  }
+  const showToEmployee = body?.showToEmployee ?? true;
   const effectiveFromRaw =
     typeof body?.effectiveFrom === "string" ? ymdOnly(body.effectiveFrom) : istTodayYmd();
   const effectiveToRaw =
@@ -210,6 +216,7 @@ export async function PUT(request: NextRequest) {
         effective_from: newFrom,
         effective_to: newTo,
         request_enabled: Boolean(requestEnabled),
+        show_to_employee: showToEmployee,
         updated_at: new Date().toISOString(),
       },
     ])

@@ -329,7 +329,7 @@ export function DashboardContent() {
         }
         if (!cancelled && balanceRes.ok) {
           const d = await balanceRes.json();
-          const balances = (d.balances ?? []).slice(0, 3).map((b: any) => ({
+          const balances = (d.balances ?? []).map((b: any) => ({
             leaveTypeName: b.leaveTypeName,
             used: b.used ?? 0,
             remaining: b.remaining != null ? b.remaining : null,

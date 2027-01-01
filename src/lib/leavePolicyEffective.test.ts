@@ -6,6 +6,7 @@ import {
   policyAppliesOnDate,
   policySegmentsForRange,
   selectPolicyForDate,
+  toLeavePolicy,
   validateRequestEnabledAcrossRange,
   type LeavePolicyVersionRow,
 } from "./leavePolicyEffective";
@@ -64,6 +65,40 @@ describe("leavePolicyEffective", () => {
     ];
     const err = validateRequestEnabledAcrossRange(policies, "pl", "2026-07-10", "2026-07-10", "Paid Leave");
     assert.match(String(err), /not available/i);
+  });
+
+  it("defaults legacy policies to visible and preserves an explicit hidden setting", () => {
+    assert.equal(toLeavePolicy(pol({ leave_type_id: "cl" })).show_to_employee, true);
+    assert.equal(toLeavePolicy(pol({ leave_type_id: "cl", show_to_employee: false })).show_to_employee, false);
+  });
+
+  it("blocks employee requests across a hidden version while allowing managers", () => {
+    const policies = [
+      pol({ leave_type_id: "cl", effective_to: "2026-12-31" }),
+      pol({ leave_type_id: "cl", effective_from: "2027-01-01", show_to_employee: false }),
+    ];
+    assert.equal(validateRequestEnabledAcrossRange(policies, "cl", "2026-12-30", "2026-12-31", "Casual Leave", true), null);
+    assert.match(String(validateRequestEnabledAcrossRange(policies, "cl", "2026-12-31", "2027-01-02", "Casual Leave", true)), /not available/i);
+    assert.equal(validateRequestEnabledAcrossRange(policies, "cl", "2026-12-31", "2027-01-02", "Casual Leave"), null);
+  });
+
+  it("keeps all four balances including Casual Leave and resolves visibility by effective date", () => {
+    const policies = [
+      pol({ leave_type_id: "sl", HRMS_leave_types: { name: "Sick Leave", is_paid: true } }),
+      pol({ leave_type_id: "ol", accrual_method: "none", HRMS_leave_types: { name: "Office Leave", is_paid: true } }),
+      pol({ leave_type_id: "pl", annual_quota: 0, request_enabled: false, HRMS_leave_types: { name: "Paid Leave", is_paid: true } }),
+      pol({ leave_type_id: "cl", annual_quota: 6, effective_to: "2026-12-31" }),
+      pol({ leave_type_id: "cl", annual_quota: 6, effective_from: "2027-01-01", show_to_employee: false }),
+    ];
+    const before = computeLeaveBalanceRows(policies, [], null, "2026-12-31");
+    assert.equal(before.length, 4);
+    assert.equal(before.find((r) => r.leaveTypeId === "cl")?.remaining, 6);
+    assert.equal(before.every((r) => r.showToEmployee), true);
+    const after = computeLeaveBalanceRows(policies, [], null, "2027-01-01");
+    assert.equal(after.length, 4);
+    assert.equal(after.find((r) => r.leaveTypeId === "cl")?.showToEmployee, false);
+    assert.equal(after.find((r) => r.leaveTypeId === "pl")?.showToEmployee, true);
+    assert.deepEqual(after.filter((r) => r.showToEmployee).map((r) => r.leaveTypeId), ["sl", "ol", "pl"]);
   });
 
   it("splits cross-period ranges into policy segments", () => {

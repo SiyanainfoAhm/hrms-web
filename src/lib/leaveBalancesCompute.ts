@@ -29,6 +29,7 @@ export type LeaveBalanceComputedRow = {
   adjustmentOffset: number;
   remaining: number | null;
   requestEnabled: boolean;
+  showToEmployee: boolean;
   periodStart: string;
   periodEndInclusive: string | null;
   effectiveFrom: string;
@@ -70,6 +71,7 @@ export function computeLeaveBalanceRows(
       adjustmentOffset,
       remaining,
       requestEnabled: policy.request_enabled !== false,
+      showToEmployee: policy.show_to_employee !== false,
       periodStart: start.toISOString().slice(0, 10),
       periodEndInclusive,
       effectiveFrom: policy.effective_from || "2000-01-01",

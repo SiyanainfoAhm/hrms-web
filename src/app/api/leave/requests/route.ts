@@ -326,6 +326,7 @@ export async function POST(request: NextRequest) {
     startDate,
     endDate,
     String((lt as any)?.name ?? ""),
+    !isApprover(session.role),
   );
   if (enabledErr) return NextResponse.json({ error: enabledErr }, { status: 400 });
 

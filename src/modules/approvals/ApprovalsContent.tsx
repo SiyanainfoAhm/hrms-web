@@ -97,6 +97,7 @@ export function ApprovalsContent() {
   const [manageTypesOpen, setManageTypesOpen] = useState(false);
   const [newTypeName, setNewTypeName] = useState("");
   const [newTypeIsPaid, setNewTypeIsPaid] = useState(true);
+  const [newShowToEmployee, setNewShowToEmployee] = useState(true);
   const [newAccrualMethod, setNewAccrualMethod] = useState<"monthly" | "annual" | "none">("monthly");
   const [newMonthlyRate, setNewMonthlyRate] = useState("1");
   const [newAnnualQuota, setNewAnnualQuota] = useState("12");
@@ -114,6 +115,7 @@ export function ApprovalsContent() {
   const [editEffectiveFrom, setEditEffectiveFrom] = useState("");
   const [editEffectiveTo, setEditEffectiveTo] = useState("");
   const [editRequestEnabled, setEditRequestEnabled] = useState(true);
+  const [editShowToEmployee, setEditShowToEmployee] = useState(true);
   const [savingPolicy, setSavingPolicy] = useState(false);
   const [policyHistoryFor, setPolicyHistoryFor] = useState<null | { leaveTypeId: string; name: string }>(null);
   const [policyHistoryRows, setPolicyHistoryRows] = useState<any[]>([]);
@@ -731,6 +733,7 @@ export function ApprovalsContent() {
           resetDay: 1,
           effectiveFrom: "2000-01-01",
           requestEnabled: true,
+          showToEmployee: newShowToEmployee,
         }),
       });
       const policyData = await policyRes.json();
@@ -739,6 +742,7 @@ export function ApprovalsContent() {
       await refreshLeaveData();
       setNewTypeName("");
       setNewTypeIsPaid(true);
+      setNewShowToEmployee(true);
       setNewAccrualMethod("monthly");
       setNewMonthlyRate("1");
       setNewAnnualQuota("12");
@@ -787,6 +791,7 @@ export function ApprovalsContent() {
     setEditEffectiveFrom(new Date().toISOString().slice(0, 10));
     setEditEffectiveTo("");
     setEditRequestEnabled(p?.request_enabled !== false);
+    setEditShowToEmployee(p?.show_to_employee !== false);
   }
 
   async function openPolicyHistory(t: any) {
@@ -842,6 +847,7 @@ export function ApprovalsContent() {
           effectiveFrom: editEffectiveFrom,
           effectiveTo: editEffectiveTo.trim() ? editEffectiveTo.trim() : null,
           requestEnabled: Boolean(editRequestEnabled),
+          showToEmployee: editShowToEmployee,
         }),
       });
       const data = await res.json();
@@ -1221,6 +1227,7 @@ export function ApprovalsContent() {
                       <th className="px-3 py-2">Annual quota</th>
                       <th className="px-3 py-2">Effective</th>
                       <th className="px-3 py-2">Requests</th>
+                      <th className="px-3 py-2">Employee visibility</th>
                       <th className="px-3 py-2">Action</th>
                     </tr>
                   </thead>
@@ -1243,6 +1250,7 @@ export function ApprovalsContent() {
                             {effFrom} → {effTo}
                           </td>
                           <td className="px-3 py-2">{p?.request_enabled === false ? "Blocked" : "Allowed"}</td>
+                          <td className="px-3 py-2">{p?.show_to_employee === false ? "Hidden" : "Visible"}</td>
                           <td className="px-3 py-2">
                             <div className="flex flex-wrap gap-2">
                               <button type="button" className="btn btn-outline" onClick={() => openEditPolicy(t)}>
@@ -1883,6 +1891,18 @@ export function ApprovalsContent() {
                       </select>
                     </div>
 
+                    <div className="md:col-span-2">
+                      <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={newShowToEmployee}
+                          onChange={(e) => setNewShowToEmployee(e.target.checked)}
+                        />
+                        Show to employee
+                      </label>
+                      <p className="mt-1 text-xs text-slate-500">Show this leave type in employee balances and leave request options.</p>
+                    </div>
+
                     {newAccrualMethod === "monthly" && (
                       <div>
                         <label className="mb-1 block text-sm font-medium text-slate-700">Monthly accrual rate</label>
@@ -2042,6 +2062,18 @@ export function ApprovalsContent() {
                       </select>
                     </div>
 
+                    <div className="md:col-span-2">
+                      <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={editShowToEmployee}
+                          onChange={(e) => setEditShowToEmployee(e.target.checked)}
+                        />
+                        Show to employee
+                      </label>
+                      <p className="mt-1 text-xs text-slate-500">Show this leave type in employee balances and leave request options.</p>
+                    </div>
+
                     {editAccrualMethod === "monthly" && (
                       <div>
                         <label className="mb-1 block text-sm font-medium text-slate-700">Monthly accrual rate</label>
@@ -2113,6 +2145,7 @@ export function ApprovalsContent() {
                           <th className="px-2 py-2">Accrual</th>
                           <th className="px-2 py-2">Quota</th>
                           <th className="px-2 py-2">Requests</th>
+                          <th className="px-2 py-2">Employee visibility</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -2129,6 +2162,7 @@ export function ApprovalsContent() {
                                 : p.annual_quota ?? "—"}
                             </td>
                             <td className="px-2 py-2">{p.request_enabled === false ? "Blocked" : "Allowed"}</td>
+                            <td className="px-2 py-2">{p.show_to_employee === false ? "Hidden" : "Visible"}</td>
                           </tr>
                         ))}
                       </tbody>

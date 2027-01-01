@@ -21,6 +21,7 @@ export type LeavePolicyVersionRow = {
   effective_from?: string | null;
   effective_to?: string | null;
   request_enabled?: boolean | null;
+  show_to_employee?: boolean | null;
   created_at?: string | null;
   HRMS_leave_types?: {
     name?: string;
@@ -82,6 +83,7 @@ export function toLeavePolicy(row: LeavePolicyVersionRow): LeavePolicy {
     effective_from: ymdOnly(row.effective_from) || "2000-01-01",
     effective_to: row.effective_to != null && isValidYmd(ymdOnly(row.effective_to)) ? ymdOnly(row.effective_to) : null,
     request_enabled: row.request_enabled !== false,
+    show_to_employee: row.show_to_employee !== false,
   };
 }
 
@@ -215,6 +217,7 @@ export function validateRequestEnabledAcrossRange(
   startYmd: string,
   endYmd: string,
   leaveTypeName?: string,
+  requireEmployeeVisible = false,
 ): string | null {
   const days = eachYmdInclusive(startYmd, endYmd);
   if (!days.length) return "Invalid leave date range";
@@ -225,7 +228,7 @@ export function validateRequestEnabledAcrossRange(
       return `No leave policy applies for ${day}.`;
     }
     const policy = toLeavePolicy(row);
-    if (!policy.request_enabled) {
+    if (!policy.request_enabled || (requireEmployeeVisible && !policy.show_to_employee)) {
       const label = leaveTypeName?.trim() || "This leave type";
       return `${label} is not available under the current leave policy.`;
     }

@@ -86,7 +86,8 @@ export async function GET(request: NextRequest) {
     adjustments,
   );
 
-  const balances = rows.map((row) => ({
+  const visibleRows = isApprover(session.role) ? rows : rows.filter((row) => row.showToEmployee);
+  const balances = visibleRows.map((row) => ({
     leaveTypeId: row.leaveTypeId,
     leaveTypeName: row.leaveTypeName,
     payslipSlot: row.payslipSlot,
@@ -96,6 +97,7 @@ export async function GET(request: NextRequest) {
     adjustmentOffset: row.adjustmentOffset,
     remaining: row.remaining,
     requestEnabled: row.requestEnabled,
+    showToEmployee: row.showToEmployee,
     periodStart: row.periodStart,
     periodEnd: row.periodEndInclusive,
     effectiveFrom: row.effectiveFrom,
